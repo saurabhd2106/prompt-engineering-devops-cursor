@@ -1,0 +1,64 @@
+# Production-ready Dockerfile for Node.js Express (src/ with package.json in project root)
+
+# ---------- Builder stage ----------
+FROM node:18-alpine AS builder
+WORKDIR /app
+
+# Environment for build
+ENV NODE_ENV=development
+
+# Leverage caching by only copying manifests first
+COPY package*.json ./
+RUN npm ci
+
+# Copy the application source
+COPY . .
+
+# Build the app (expects a build script that outputs to ./dist)
+RUN npm run build
+
+# ---------- Production runtime stage ----------
+FROM node:18-alpine AS runtime
+WORKDIR /app
+
+# Install minimal tools for healthcheck and proper PID 1 handling
+# - tini: handles signals and reaps zombies
+# - curl: used for HEALTHCHECK
+RUN apk add --no-cache tini curl
+
+# Security: run as non-root user
+RUN addgroup -S nodeapp && adduser -S node -G nodeapp
+
+# Environment variables (override at runtime)
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOST=0.0.0.0 \
+    # Improve Node.js defaults in containers
+    NODE_OPTIONS="--enable-source-maps --max-old-space-size=512"
+
+# Install only production dependencies using layer cache
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+# Copy only necessary runtime artifacts from builder
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/package*.json ./
+
+# Set ownership for the non-root user
+RUN chown -R node:node /app
+USER node
+
+# Expose application port
+EXPOSE 3000
+
+# Healthcheck: expects your app to expose /health or /healthz
+# Adjust path or replace with a lightweight node script if needed
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:${PORT}/health || exit 1
+
+# Use tini as entrypoint for signal handling
+ENTRYPOINT ["/sbin/tini", "-g", "--"]
+
+# Start the app (expects "start" script to run from ./dist)
+# Commonly this is: node dist/index.js or a framework's start script
+CMD ["npm", "start"]
