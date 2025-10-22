@@ -2,7 +2,7 @@
 
 This hands-on lab demonstrates how to leverage prompt engineering techniques in DevOps workflows using Cursor AI. You'll learn to effectively use Cursor's different modes to generate, optimize, and maintain DevOps infrastructure as code, CI/CD pipelines, and automation scripts.
 
-## Table of Contents
+## Table of Contents saja 
 
 1. [Lab Overview](#lab-overview)
 2. [Cursor Modes for DevOps](#cursor-modes-for-devops)
@@ -10,7 +10,7 @@ This hands-on lab demonstrates how to leverage prompt engineering techniques in 
 4. [Prerequisites](#prerequisites)
 5. [Getting Started](#getting-started)
 
-## Lab Overview
+## Lab Overview saja
 
 This lab covers practical DevOps scenarios where prompt engineering with Cursor can significantly accelerate development and infrastructure management. You'll work through real-world examples that demonstrate the power of AI-assisted DevOps.
 
