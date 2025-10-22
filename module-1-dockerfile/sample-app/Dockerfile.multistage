@@ -1,0 +1,69 @@
+# Multi-stage Dockerfile for Node.js apps: dev, build, and runtime
+
+# Base image (Alpine for small footprint)
+FROM node:18-alpine AS base
+WORKDIR /app
+
+# Development stage with hot reloading
+FROM base AS dev
+ENV NODE_ENV=development
+# Common runtime envs (override at run-time)
+ARG PORT=3000
+ENV PORT=$PORT
+# Copy only package manifests to leverage layer caching
+COPY package*.json ./
+# Install all deps including devDeps for development
+RUN npm install && npm install --save-dev nodemon
+# Copy source for development
+COPY . .
+EXPOSE $PORT
+# Expect an npm script named "dev" (e.g., nodemon). Adjust as needed.
+CMD ["npm", "run", "dev"]
+
+# Production build stage
+FROM base AS build
+ENV NODE_ENV=production
+# Build-time configuration knobs (override with --build-arg)
+ARG BUILD_ENV=production
+ENV BUILD_ENV=$BUILD_ENV
+COPY package*.json ./
+# Deterministic, clean install of deps to build with
+RUN npm ci
+# Copy the full source and build
+COPY . .
+# If your app has a build step (TS, bundlers), this should produce ./dist (or framework-specific dir)
+# If no build step exists, this will no-op but still succeed
+RUN npm run build || echo "No build script found; skipping compile step"
+
+# Production dependencies only (pruned)
+FROM base AS prod-deps
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+# Minimal production runtime image
+FROM node:18-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+# Runtime envs (override with -e at run time)
+ARG PORT=3000
+ENV PORT=$PORT
+# Create non-root user for security
+RUN addgroup -S nodeapp && adduser -S node -G nodeapp
+
+# Copy only necessary artifacts
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/package*.json ./
+# Prefer copying built output if present; if your app serves from ./dist
+# Ensure your build emits to ./dist. Otherwise, consider copying app sources instead.
+# To keep this generic, we copy sources as a fallback.
+COPY . .
+# If you want to run from built artifacts only, replace the previous line with:
+# COPY --from=build /app/dist ./dist
+
+# Permissions and runtime user
+RUN chown -R node:node /app
+USER node
+
+EXPOSE $PORT
+CMD ["npm", "start"]

@@ -97,6 +97,48 @@ sample-app/
 └── .dockerignore
 ```
 
+## Multi-stage Dockerfile usage (sample-app/Dockerfile.multistage)
+
+Targets:
+- dev: Development stage with hot reloading (expects an `npm run dev` script)
+- build: Production build stage (runs `npm ci` and `npm run build` if present)
+- runtime: Minimal production runtime with only production deps and non-root user
+
+Build examples (from `sample-app/`):
+
+```bash
+# Development image
+docker build -f Dockerfile.multistage --target dev -t sample-app:dev .
+
+# Production build artifacts
+docker build -f Dockerfile.multistage --target build -t sample-app:build .
+
+# Production runtime image
+docker build -f Dockerfile.multistage --target runtime -t sample-app:runtime .
+
+# Override build-time args
+docker build -f Dockerfile.multistage --target runtime -t sample-app:runtime \
+  --build-arg PORT=8080 --build-arg BUILD_ENV=staging .
+```
+
+Run examples with environment variables:
+
+```bash
+# Development
+docker run --rm -it -p 3000:3000 -e NODE_ENV=development \
+  --name sample-app-dev sample-app:dev
+
+# Runtime (override PORT at run time)
+docker run --rm -it -p 8080:8080 -e NODE_ENV=production -e PORT=8080 \
+  --name sample-app sample-app:runtime
+```
+
+Notes:
+- The `dev` target installs devDependencies and expects `npm run dev`.
+- The `build` target runs `npm ci` and `npm run build` if present (skips if missing).
+- The `runtime` target copies only production dependencies and uses a non-root user.
+- Override `PORT`/`BUILD_ENV` with `--build-arg`; override runtime envs with `-e` during `docker run`.
+
 ## Expected Outcomes
 
 After completing this module, you should have:
